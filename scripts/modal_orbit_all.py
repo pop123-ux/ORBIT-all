@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import tempfile
 import sys
 import time
 from pathlib import Path
@@ -23,13 +25,14 @@ DATA = ROOT / "corpus"
 REPO = Path("/srv/orbit-all-frozen")
 PROTOCOL = REPO / "configs/production_optimizer_protocol.json"
 BRANCH = "production-optimizer-benchmarks-v1"
+REMOTE = "https://github.com/pop123-ux/ORBIT-all.git"
 
 def build_image(sha):
     return (
         modal.Image.debian_slim(python_version="3.11")
         .apt_install("git")
         .run_commands(
-            f"git clone --branch {BRANCH} https://github.com/pop123-ux/ORBIT-all.git {REPO}",
+            f"git clone --branch {BRANCH} {REMOTE} {REPO}",
             f"cd {REPO} && git checkout --detach {sha}",
             f"cd {REPO} && test \"$(git rev-parse HEAD)\" = {sha}",
             f"python -m pip install 'torch=={guard.TORCH_VERSION}' --index-url https://download.pytorch.org/whl/cu130",
@@ -51,12 +54,36 @@ volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
 
 
 def require_checkout(expected_sha):
-    guard.require((REPO / ".git").is_dir(),
-                  f"frozen checkout missing inside Modal image: {REPO}; run --action diagnose")
-    marker = Path("/srv/orbit-all-image-sha")
-    guard.require(marker.is_file() and marker.read_text().strip() == expected_sha,
-                  "image checkout verification marker missing or incorrect; run --action diagnose")
+    global REPO, PROTOCOL, CORE_PROTOCOL
+    guard.require(expected_sha in (guard.BENCH_SHA, guard.CORE_SHA),
+                  "unrecognized frozen scientific revision")
+    guard.require(shutil.which("git") is not None, "Git missing from Modal image")
+    if not (REPO / ".git").is_dir():
+        # Some runtime filesystems omit image-built checkout directories or VCS metadata.
+        # Recover outside the evidence Volume and do not overwrite any partial checkout.
+        original = REPO
+        checkout = Path(tempfile.mkdtemp(prefix="orbit-all-frozen-")) / "checkout"
+        print(f"Image checkout {original} unavailable; fetching immutable {expected_sha}", flush=True)
+        subprocess.run(["git", "clone", "--no-checkout", "--branch", BRANCH,
+                        REMOTE, str(checkout)], check=True)
+        subprocess.run(["git", "-C", str(checkout), "checkout",
+                        "--detach", expected_sha], check=True)
+        REPO = checkout
+        PROTOCOL = REPO / "configs/production_optimizer_protocol.json"
+        CORE_PROTOCOL = REPO / "configs/protocol.json"
+    actual = subprocess.check_output(
+        ["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip()
+    guard.require(actual == expected_sha, f"wrong scientific checkout: {actual}")
+    subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "HEAD", "--"], check=True)
+    guard.require((REPO / "src/orbit_all").is_dir(), "frozen checkout missing package source")
+    # Prefer the verified checkout over any stale editable package path in the image.
+    source = str(REPO / "src")
+    sys.path.insert(0, source)
+    sys.path.insert(0, str(REPO / "scripts"))
+    previous = os.environ.get("PYTHONPATH", "")
+    os.environ["PYTHONPATH"] = os.pathsep.join(x for x in (source, previous) if x)
     os.chdir(REPO)
+    return actual
 
 
 def checked_protocol():
@@ -92,18 +119,27 @@ def control(action: str, phase: str = "tune"):
         import platform
         import importlib.util
         marker = Path("/srv/orbit-all-image-sha")
+        original_checkout = str(REPO)
+        original_exists = (REPO / ".git").is_dir()
         git_sha = None
         git_error = None
-        if REPO.is_dir():
-            try:
-                git_sha = subprocess.check_output(
-                    ["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip()
-            except (OSError, subprocess.CalledProcessError) as exc:
-                git_error = str(exc)
+        try:
+            git_sha = require_checkout(guard.BENCH_SHA)
+        except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+            git_error = str(exc)
+        torch_version = None
+        torch_error = None
+        try:
+            import torch
+            torch_version = torch.__version__
+        except Exception as exc:
+            torch_error = str(exc)
         return {
             "platform": platform.platform(),
             "python": sys.version,
             "cwd": os.getcwd(),
+            "original_checkout_path": original_checkout,
+            "original_checkout_has_git": original_exists,
             "checkout_path": str(REPO),
             "checkout_exists": REPO.is_dir(),
             "git_sha": git_sha,
@@ -113,6 +149,10 @@ def control(action: str, phase: str = "tune"):
             "protocol_exists": PROTOCOL.is_file(),
             "guard_exists": Path("/opt/orbit-revival/modal_resume_guard.py").is_file(),
             "torch_available": importlib.util.find_spec("torch") is not None,
+            "torch_version": torch_version,
+            "expected_torch_version": guard.TORCH_VERSION,
+            "torch_error": torch_error,
+            "git_available": shutil.which("git") is not None,
             "corpus_manifest_exists": (DATA / "data" / "manifest.json").is_file(),
         }
     volume.reload()

@@ -1,7 +1,7 @@
 # ORBIT-all revival: complete the frozen campaigns on Modal
 
 This orchestration branch does not change any experiment equations, training code, protocol,
-or original commit. The image checks out a detached scientific revision under /opt/ORBIT-all
+or original commit. The image checks out a detached scientific revision under /srv/orbit-all-frozen
 with the Git history present (required by the original provenance checks). The orchestration
 itself is outside that checkout; don't run the experiment runner from this branch's HEAD.
 
@@ -62,8 +62,9 @@ boundaries. There is no mid-training checkpoint: an interrupted unfinished task 
 ## Preflight (no scientific evidence is generated)
 
     python -m unittest discover -s tests -p test_modal_resume_guard.py
-    modal run scripts/modal_orbit_all.py --action audit
-    modal run scripts/modal_orbit_all.py --action horizon-audit
+    python -m modal run scripts/modal_orbit_all.py --action diagnose
+    python -m modal run scripts/modal_orbit_all.py --action audit
+    python -m modal run scripts/modal_orbit_all.py --action horizon-audit
     modal run scripts/modal_orbit_all.py --action cpu-smoke
     modal run scripts/modal_orbit_all.py --action gpu-smoke
 

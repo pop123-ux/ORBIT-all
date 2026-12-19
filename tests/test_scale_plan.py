@@ -170,6 +170,74 @@ class ScalePlanTests(unittest.TestCase):
         self.assertFalse(result["complete_coverage"])
         self.assertEqual(result["finite_pairs"],2)
 
+    def test_modal_remote_paths_are_posix_on_windows(self):
+        # Exercise the actual module-level image/mount definitions with Windows
+        # path semantics, without requiring the Modal client or a cloud account.
+        import importlib
+        import pathlib
+        import types
+        from unittest.mock import patch
+
+        importlib.import_module("orbit_scale_train")
+        script = ROOT / "scripts" / "modal_scale_v2.py"
+        source = compile(script.read_text(encoding="utf-8"), str(script), "exec")
+        destinations, mounts = [], []
+
+        class WindowsPath(pathlib.PureWindowsPath):
+            def resolve(self):
+                return self
+
+            def is_file(self):
+                return False
+
+        class Image:
+            @classmethod
+            def debian_slim(cls, **kwargs):
+                return cls()
+
+            def apt_install(self, *args):
+                return self
+
+            def run_commands(self, *args):
+                return self
+
+            def pip_install(self, *args):
+                return self
+
+            def add_local_file(self, local, remote, **kwargs):
+                self_test.assertTrue(pathlib.PureWindowsPath(local).is_absolute())
+                self_test.assertTrue(remote.startswith("/") and "\\" not in remote)
+                destinations.append(remote)
+                return self
+
+        class App:
+            def __init__(self, *args):
+                pass
+
+            def function(self, **kwargs):
+                mounts.extend(kwargs.get("volumes", {}))
+                return lambda fn: fn
+
+            def local_entrypoint(self):
+                return lambda fn: fn
+
+        self_test = self
+        fake_modal = types.SimpleNamespace(
+            Image=Image, App=App,
+            Volume=types.SimpleNamespace(from_name=lambda *a, **k: object()),
+            Dict=types.SimpleNamespace(from_name=lambda *a, **k: object()),
+        )
+        with patch.dict(sys.modules, {"modal": fake_modal}), \
+             patch.object(sys, "path", list(sys.path)), \
+             patch.object(pathlib, "Path", WindowsPath):
+            namespace = {"__name__": "modal_windows_sim",
+                         "__file__": r"E:\ORBIT-all\ORBIT-all-h100\scripts\modal_scale_v2.py"}
+            exec(source, namespace)
+        self.assertEqual(len(destinations), len(namespace["FILES"]))
+        self.assertEqual(destinations, ["/opt/orbit-scale-v2/" + x for x in namespace["FILES"]])
+        self.assertTrue(mounts)
+        self.assertEqual(set(mounts), {"/scale"})
+
     def test_json_strict_and_digest_stable(self):
         self.assertEqual(plan.digest({"a":1,"b":2}),plan.digest({"b":2,"a":1}))
         with tempfile.TemporaryDirectory() as d:

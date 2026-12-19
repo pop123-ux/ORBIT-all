@@ -20,7 +20,7 @@ VOLUME_NAME = "orbit-all-revival-v1"
 ROOT = Path("/orbit")
 WORK = ROOT / "production-v1"
 DATA = ROOT / "corpus"
-REPO = Path("/opt/ORBIT-all")
+REPO = Path("/srv/orbit-all-frozen")
 PROTOCOL = REPO / "configs/production_optimizer_protocol.json"
 BRANCH = "production-optimizer-benchmarks-v1"
 
@@ -36,7 +36,12 @@ def build_image(sha):
             f"cd {REPO} && python -m pip install -e '.[dev]'",
             f"cd {REPO} && python -c \"import orbit_all, torch; assert torch.__version__ == '{guard.TORCH_VERSION}'\"",
         )
-        .add_local_file(str(GUARD_PATH), "/opt/orbit-revival/modal_resume_guard.py")
+        .add_local_file(str(GUARD_PATH), "/opt/orbit-revival/modal_resume_guard.py", copy=True)
+        .run_commands(
+            f"test -d {REPO}/.git && test \"$(git -C {REPO} rev-parse HEAD)\" = {sha}",
+            f"test -f {REPO}/configs/protocol.json && test -f /opt/orbit-revival/modal_resume_guard.py",
+            f"printf '%s\\n' {sha} > /srv/orbit-all-image-sha",
+        )
     )
 
 image = build_image(guard.BENCH_SHA)
@@ -45,8 +50,17 @@ app = modal.App("orbit-all-revival-v1")
 volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
 
 
-def checked_protocol():
+def require_checkout(expected_sha):
+    guard.require((REPO / ".git").is_dir(),
+                  f"frozen checkout missing inside Modal image: {REPO}; run --action diagnose")
+    marker = Path("/srv/orbit-all-image-sha")
+    guard.require(marker.is_file() and marker.read_text().strip() == expected_sha,
+                  "image checkout verification marker missing or incorrect; run --action diagnose")
     os.chdir(REPO)
+
+
+def checked_protocol():
+    require_checkout(guard.BENCH_SHA)
     sys.path.insert(0, str(REPO / "scripts"))
     current = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     guard.require(current == guard.BENCH_SHA, "wrong scientific checkout")
@@ -74,6 +88,33 @@ def cmd(script, *args):
 
 @app.function(image=image, volumes={str(ROOT): volume}, cpu=4, memory=8192, timeout=3600)
 def control(action: str, phase: str = "tune"):
+    if action == "diagnose":
+        import platform
+        import importlib.util
+        marker = Path("/srv/orbit-all-image-sha")
+        git_sha = None
+        git_error = None
+        if REPO.is_dir():
+            try:
+                git_sha = subprocess.check_output(
+                    ["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip()
+            except (OSError, subprocess.CalledProcessError) as exc:
+                git_error = str(exc)
+        return {
+            "platform": platform.platform(),
+            "python": sys.version,
+            "cwd": os.getcwd(),
+            "checkout_path": str(REPO),
+            "checkout_exists": REPO.is_dir(),
+            "git_sha": git_sha,
+            "git_error": git_error,
+            "expected_sha": guard.BENCH_SHA,
+            "image_marker": marker.read_text().strip() if marker.is_file() else None,
+            "protocol_exists": PROTOCOL.is_file(),
+            "guard_exists": Path("/opt/orbit-revival/modal_resume_guard.py").is_file(),
+            "torch_available": importlib.util.find_spec("torch") is not None,
+            "corpus_manifest_exists": (DATA / "data" / "manifest.json").is_file(),
+        }
     volume.reload()
     p, _ = checked_protocol()
     if action == "cpu-smoke":
@@ -195,7 +236,7 @@ CORE_PROTOCOL = REPO / "configs/protocol.json"
 
 
 def checked_core():
-    os.chdir(REPO)
+    require_checkout(guard.CORE_SHA)
     sys.path.insert(0, str(REPO / "scripts"))
     current = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     guard.require(current == guard.CORE_SHA, "wrong primary scientific checkout")
@@ -281,7 +322,7 @@ def main(action: str = "audit", phase: str = "tune", limit: int = 1,
         print(json.dumps(horizon_control.remote("audit"), indent=2))
         guard.require(not failed, f"horizon failures: {failed}; inspect and resume")
         return
-    if action in ("cpu-smoke", "audit", "freeze", "report"):
+    if action in ("diagnose", "cpu-smoke", "audit", "freeze", "report"):
         print(json.dumps(control.remote(action, phase), indent=2))
         return
     if action == "gpu-smoke":

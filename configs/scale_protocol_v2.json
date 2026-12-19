@@ -1,0 +1,337 @@
+{
+  "name": "ORBIT-all-H100-1B-scale-v2",
+  "scientific_source_sha": "3e5f3209017284634b87e851ff6201c1ae7b314a",
+  "frozen_core_sha": "e804674c1169740d83fc3a13225aa36bf4d16df1",
+  "gpu": "H100!",
+  "precision": "bf16 autocast / fp32 master weights and optimizer",
+  "hardware": {
+    "minimum_vram_gib": 70,
+    "compute_capability": [
+      9,
+      0
+    ],
+    "budget_cap_gpu_hours": 50
+  },
+  "dataset": {
+    "dataset": "HuggingFaceFW/fineweb-edu",
+    "subset": "sample-10BT",
+    "revision": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9",
+    "tokenizer": "openai-community/gpt2",
+    "tokenizer_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+    "train_tokens": 250000000,
+    "val_tokens": 5000000,
+    "dtype": "int32-le",
+    "split": "sha256(text) modulo 10000; buckets 0..399 development validation, 400..799 held-out test, 800..9999 training",
+    "test_tokens": 5000000,
+    "test_buckets": 400,
+    "val_buckets": 400
+  },
+  "models": {
+    "dense": {
+      "vocab_size": 50257,
+      "block_size": 1024,
+      "n_layer": 32,
+      "n_head": 24,
+      "n_kv_head": 24,
+      "n_embd": 1536,
+      "mlp_hidden": 4608,
+      "dropout": 0,
+      "bias": false,
+      "rope_base": 10000,
+      "rope_mode": "fixed",
+      "qk_norm": false,
+      "stats_beta": 0.95,
+      "moe_experts": 0,
+      "gradient_checkpointing": true,
+      "batch_size": 1,
+      "grad_accum": 8
+    },
+    "gqa": {
+      "vocab_size": 50257,
+      "block_size": 1024,
+      "n_layer": 32,
+      "n_head": 24,
+      "n_kv_head": 6,
+      "n_embd": 1536,
+      "mlp_hidden": 5376,
+      "dropout": 0,
+      "bias": false,
+      "rope_base": 10000,
+      "rope_mode": "fixed",
+      "qk_norm": false,
+      "stats_beta": 0.95,
+      "moe_experts": 0,
+      "gradient_checkpointing": true,
+      "batch_size": 1,
+      "grad_accum": 8
+    },
+    "ctx_2048": {
+      "vocab_size": 50257,
+      "block_size": 2048,
+      "n_layer": 32,
+      "n_head": 24,
+      "n_kv_head": 24,
+      "n_embd": 1536,
+      "mlp_hidden": 4608,
+      "dropout": 0,
+      "bias": false,
+      "rope_base": 10000,
+      "rope_mode": "fixed",
+      "qk_norm": false,
+      "stats_beta": 0.95,
+      "moe_experts": 0,
+      "gradient_checkpointing": true,
+      "batch_size": 1,
+      "grad_accum": 4
+    }
+  },
+  "optimizer_shared": {
+    "momentum": 0.95,
+    "ns_steps": 5,
+    "functional_power": 1,
+    "metric_eps": 1e-05,
+    "metric_condition_cap": 100,
+    "moonshot_rms_scale": 0.2,
+    "qk_clip_threshold": 100
+  },
+  "grids": {
+    "muon": [
+      {
+        "id": "scale-matrix-01",
+        "matrix_lr": 0.008,
+        "aux_lr": 0.0036000000000000003,
+        "weight_decay": 0.006
+      },
+      {
+        "id": "scale-matrix-04",
+        "matrix_lr": 0.016,
+        "aux_lr": 0.007200000000000001,
+        "weight_decay": 0.006
+      },
+      {
+        "id": "scale-matrix-07",
+        "matrix_lr": 0.032,
+        "aux_lr": 0.014400000000000001,
+        "weight_decay": 0.006
+      }
+    ],
+    "orbit_qk": [
+      {
+        "id": "scale-matrix-01",
+        "matrix_lr": 0.008,
+        "aux_lr": 0.0036000000000000003,
+        "weight_decay": 0.006
+      },
+      {
+        "id": "scale-matrix-04",
+        "matrix_lr": 0.016,
+        "aux_lr": 0.007200000000000001,
+        "weight_decay": 0.006
+      },
+      {
+        "id": "scale-matrix-07",
+        "matrix_lr": 0.032,
+        "aux_lr": 0.014400000000000001,
+        "weight_decay": 0.006
+      }
+    ],
+    "orbit_all": [
+      {
+        "id": "scale-matrix-01",
+        "matrix_lr": 0.008,
+        "aux_lr": 0.0036000000000000003,
+        "weight_decay": 0.006
+      },
+      {
+        "id": "scale-matrix-04",
+        "matrix_lr": 0.016,
+        "aux_lr": 0.007200000000000001,
+        "weight_decay": 0.006
+      },
+      {
+        "id": "scale-matrix-07",
+        "matrix_lr": 0.032,
+        "aux_lr": 0.014400000000000001,
+        "weight_decay": 0.006
+      }
+    ],
+    "muon_moonlight": [
+      {
+        "id": "scale-moonlight-v1-01",
+        "matrix_lr": 0.0005,
+        "aux_lr": 0.0005,
+        "weight_decay": 0.1
+      },
+      {
+        "id": "scale-moonlight-v1-03",
+        "matrix_lr": 0.001,
+        "aux_lr": 0.001,
+        "weight_decay": 0.1
+      },
+      {
+        "id": "scale-moonlight-v1-05",
+        "matrix_lr": 0.002,
+        "aux_lr": 0.002,
+        "weight_decay": 0.1
+      }
+    ],
+    "adamw": [
+      {
+        "id": "scale-adamw-v1-01",
+        "lr": 0.0003,
+        "weight_decay": 0.1
+      },
+      {
+        "id": "scale-adamw-v1-03",
+        "lr": 0.0006,
+        "weight_decay": 0.1
+      },
+      {
+        "id": "scale-adamw-v1-06",
+        "lr": 0.0012,
+        "weight_decay": 0.1
+      }
+    ]
+  },
+  "core_optimizers": [
+    "muon",
+    "orbit_qk",
+    "orbit_all"
+  ],
+  "production_provenance": {
+    "orbit_all": {
+      "provenance": {
+        "lab": "ORBIT-all",
+        "models": [
+          "ORBIT-all dense 124M-class research harness"
+        ],
+        "algorithm": "function-aware Muon extension",
+        "source": "https://github.com/pop123-ux/ORBIT-all",
+        "note": "ORBIT-all is freshly tuned on the identical three-candidate grid as Muon and ORBIT-QK at the 1B scale."
+      }
+    },
+    "muon_moonlight": {
+      "provenance": {
+        "lab": "Moonshot AI",
+        "models": [
+          "Moonlight-16B-A3B"
+        ],
+        "algorithm": "Muon with weight decay and consistent Adam-RMS matching",
+        "source": "https://github.com/MoonshotAI/Moonlight",
+        "note": "Same-harness implementation of disclosed Moonlight Muon mechanics: Nesterov momentum candidate, Newton-Schulz, weight decay, and 0.2*sqrt(max(m,n)) update-RMS scaling. v1 uses the same base LR for the matrix and auxiliary Adam-style paths in the tuning grid, matching the public Moonlight toy implementation more closely; this is still not a reproduction of Moonlight's MoE architecture or full recipe."
+      }
+    },
+    "adamw": {
+      "provenance": {
+        "lab": "Alibaba Qwen; DeepSeek; widely used elsewhere",
+        "models": [
+          "Qwen-7B",
+          "DeepSeek LLM 7B/67B"
+        ],
+        "algorithm": "AdamW",
+        "sources": [
+          "https://github.com/QwenLM/Qwen/blob/main/tech_memo.md",
+          "https://arxiv.org/abs/2401.02954"
+        ],
+        "note": "One algorithm baseline rather than duplicate lab-branded AdamW variants; learning rate and decay are tuned in the common harness."
+      }
+    }
+  },
+  "ablations": [
+    "orbit_all",
+    "orbit_all_minus_qk",
+    "orbit_all_minus_swiglu",
+    "orbit_all_minus_embedding"
+  ],
+  "phases": {
+    "discovery": {
+      "steps": 30,
+      "seed": 2000
+    },
+    "tune": {
+      "steps": 300,
+      "seed": 2001
+    },
+    "tune_verify": {
+      "steps": 300,
+      "seed": 2002,
+      "top_k": 2
+    },
+    "confirm": {
+      "steps": 300,
+      "seeds": [
+        2100,
+        2101,
+        2102
+      ]
+    },
+    "family_ablation": {
+      "steps": 300,
+      "seeds": [
+        2200,
+        2201
+      ]
+    },
+    "architecture_transfer": {
+      "steps": 300,
+      "seeds": [
+        2300,
+        2301
+      ],
+      "models": [
+        "gqa"
+      ]
+    },
+    "context_transfer": {
+      "steps": 300,
+      "seeds": [
+        2400,
+        2401
+      ],
+      "models": [
+        "ctx_2048"
+      ]
+    },
+    "horizon": {
+      "steps": 750,
+      "seeds": [
+        2500,
+        2501
+      ]
+    }
+  },
+  "training": {
+    "warmup_ratio": 0.05,
+    "decay_floor": 0.1,
+    "nominal_tokens_per_update": 8192,
+    "validation_nominal_tokens": 32768,
+    "progress_every_steps": 25,
+    "smoke_steps": 3,
+    "tf32": true,
+    "seed_policy": "seeded model init; identical sampled train/validation windows within each architecture/seed; non-deterministic CUDA kernels allowed and recorded"
+  },
+  "policies": {
+    "grid_selection": "Top two finite candidates per optimizer on development seed 2001; independently rerun those same candidates at seed 2002; select minimum mean of the two finite development losses with candidate-id tie break.",
+    "boundary_policy": "Flag boundary winners, report grid-conditioned comparisons, no adaptive held-out tuning. All finite-grid winners are frozen before confirmation.",
+    "divergence": "Record finite/nonfinite failures; no retry of mathematical divergences. Stop before confirmation if any optimizer lacks a finite candidate on both development seeds.",
+    "ablation_recipe": "Every family variant uses the frozen ORBIT-all recipe, isolating geometry at one common recipe.",
+    "transfer_recipe": "Use each core optimizer's dense frozen recipe without architectural retuning.",
+    "claim": "Budget-constrained, 1B+-parameter controlled short-horizon benchmark, not full production-scale LLM pretraining, not exact reproduction of released lab recipes. Three held-out seeds provide limited statistical precision; secondary tests are descriptive.",
+    "held_out_evaluation": "Discovery and tuning use development validation; all subsequent evidence uses separate held-out document-hash test partition. Exact duplicate text remains in the same split; semantic near-duplicates are not removed.",
+    "budget": "Hard maximum 50 accounted GPU worker-hours; first-attempt timeout reservations total less than 50 hours. Runtime, retries, and billing overhead are not interchangeable. Do not silently shorten individual runs after observing outcomes."
+  },
+  "legacy_recipe": {
+    "label": "orbit_paper_recipe",
+    "implementation_mode": "orbit_qk",
+    "source_repo": "pop123-ux/ORBIT",
+    "source_sha": "a6abbfc22cfcb3f874ce7bac6b36efebd3105629",
+    "source_config": "configs/paper_124m_matched.json",
+    "hparams": {
+      "id": "orbit-paper-shared-04",
+      "matrix_lr": 0.0181771645661641,
+      "aux_lr": 0.008917991355665525,
+      "weight_decay": 0.005835070036773646
+    },
+    "note": "Fixed historical Q/K recipe transferred into this scaled harness. Not retuned and not an independent tenth tuned baseline."
+  }
+}

@@ -9,17 +9,20 @@ import subprocess
 import sys
 import time
 import uuid
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import modal
 
-REMOTE_BUNDLE = Path("/opt/orbit-scale-v2")
+# Modal's remote destinations and volume mounts are Linux paths, even when
+# the CLI runs on Windows. Do not construct them with the host's Path class.
+REMOTE_BUNDLE = PurePosixPath("/opt/orbit-scale-v2")
+CONTAINER_BUNDLE = Path(str(REMOTE_BUNDLE))
 SCRIPTS = Path(__file__).resolve().parent
 LOCAL_ROOT = SCRIPTS.parent
 FILES = ("scripts/modal_scale_v2.py","scripts/orbit_scale_plan.py",
          "scripts/orbit_scale_train.py","configs/scale_protocol_v2.json","tests/test_scale_plan.py")
-if (REMOTE_BUNDLE/"scripts/orbit_scale_plan.py").is_file():
-    BUNDLE = REMOTE_BUNDLE
+if os.name != "nt" and (CONTAINER_BUNDLE/"scripts/orbit_scale_plan.py").is_file():
+    BUNDLE = CONTAINER_BUNDLE
 else:
     BUNDLE = LOCAL_ROOT
 sys.path.insert(0,str(BUNDLE/"scripts"))
@@ -27,7 +30,7 @@ import orbit_scale_plan as plan
 import orbit_scale_train as trainer
 
 VOLUME_NAME = "orbit-all-h100-scale-v2"
-MOUNT = Path("/scale")
+MOUNT = "/scale"
 app = modal.App("orbit-all-h100-scale-v2")
 volume = modal.Volume.from_name(VOLUME_NAME,create_if_missing=True)
 locks = modal.Dict.from_name("orbit-all-h100-scale-v2-coordinator-locks",create_if_missing=True)
@@ -39,7 +42,7 @@ image = (
                  "transformers==4.56.2","huggingface_hub==0.34.4","pytest==8.4.2")
 )
 for path in FILES:
-    image=image.add_local_file(str(BUNDLE/path),str(REMOTE_BUNDLE/path),copy=True)
+    image=image.add_local_file(str(BUNDLE/path),(REMOTE_BUNDLE/path).as_posix(),copy=True)
 
 # Invocation time limits. Actual successful worker time replaces the reservation;
 # missing/crashed responses are charged at the reserved upper bound.
@@ -79,7 +82,7 @@ def local_source():
 
 def root_for(run_id):
     plan.need(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}",run_id),"invalid run id")
-    return MOUNT/"campaigns"/run_id
+    return Path(MOUNT)/"campaigns"/run_id
 
 
 def ledger_for(root):
@@ -133,7 +136,7 @@ def probe(source):
 
 
 @app.function(image=image,gpu="H100!",cpu=8,memory=32768,timeout=3600,
-              max_containers=8,retries=0,volumes={str(MOUNT):volume},scaledown_window=2)
+              max_containers=8,retries=0,volumes={MOUNT:volume},scaledown_window=2)
 def gpu_task(run_id,t,source,campaign,attempt_id):
     start=time.monotonic()
     volume.reload()
@@ -210,7 +213,7 @@ def execute_phase(root,run_id,phase,tasks,source,campaign,ledger,cap,parallelism
         reserve(root,ledger,batch_id,batch,LIMITS[phase],cap)
         errors=[]; charged=0.0; returned=0
         if worker is None:
-            worker=gpu_task.with_options(timeout=LIMITS[phase],max_containers=parallelism,volumes={str(MOUNT):volume})
+            worker=gpu_task.with_options(timeout=LIMITS[phase],max_containers=parallelism,volumes={MOUNT:volume})
         inputs=[(run_id,expected[k],source,campaign,f"{batch_id}-{i}") for i,k in enumerate(batch)]
         try:
             for k,out in zip(batch,worker.starmap(inputs,return_exceptions=True,order_outputs=True)):
@@ -276,7 +279,7 @@ def phase_report(root,p,phase,rows):
 
 
 @app.function(image=image,cpu=8,memory=32768,timeout=86400,max_containers=1,
-              retries=0,volumes={str(MOUNT):volume})
+              retries=0,volumes={MOUNT:volume})
 def orchestrate(run_id, max_gpu_hours, parallelism, source, continuation=None):
     """Server-side controller; does not depend on the launching Windows terminal."""
     root=root_for(run_id)
@@ -403,7 +406,7 @@ def orchestrate(run_id, max_gpu_hours, parallelism, source, continuation=None):
             locks.pop(run_id,None)
 
 
-@app.function(image=image,cpu=1,memory=2048,timeout=300,volumes={str(MOUNT):volume})
+@app.function(image=image,cpu=1,memory=2048,timeout=300,volumes={MOUNT:volume})
 def inspect_run(run_id):
     volume.reload()
     root=root_for(run_id)

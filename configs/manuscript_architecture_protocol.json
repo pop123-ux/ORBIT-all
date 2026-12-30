@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "status": "preregistered_design_only_not_dispatched",
+  "budget_policy": "not part of the 40 USD combined Qwen campaign; require a new priced authorization and reviewed implementation before launching",
+  "primary_hypothesis": "Relative ORBIT-all benefit grows with the fraction and anisotropy of functional parameter roles, not architectural complexity per se.",
+  "falsification": "No positive interaction, or a larger benefit on the simpler control, or a time penalty that erases the token-matched benefit. Reduced advantage when relevant functional roles are absent is a distinct expected failure mode.",
+  "primary_effect": "D(A,seed) = final heldout NLL(ORBIT-all) minus final heldout NLL(Muon); interaction = D(variant,seed) minus D(control,seed), negative favors the variant",
+  "data": "Same frozen corpus, tokenizer, split hashes, per-seed sampled batch stream, schedule and evaluation tokens within each comparison. Fresh initialization; separate from pretrained Qwen results.",
+  "methods": ["adamw", "muon", "muont", "orbit_qk", "orbit_all"],
+  "method_tuning": "Tune each method separately with equal candidate counts and dev tokens; use two shortlisted configurations only for the initial screen; predeclare confirmation seeds (at least 3 independently initialized seeds), and freeze before heldout test.",
+  "initial_screen": {
+    "model": "frozen ResearchLM, dense causal decoder, full-parameter scratch training",
+    "base": {"vocab_size":50257, "block_size":512, "n_layer":8, "n_embd":512, "n_head":8, "n_kv_head":8, "mlp_hidden":1536, "qk_norm":false, "rope_mode":"fixed", "moe_experts":0, "dropout":0.0, "bias":false},
+    "variants": [
+      {"id":"mha_control","relative_to":"base","override":{},"reason":"plain dense MHA control"},
+      {"id":"mha_4_heads","relative_to":"base","override":{"n_head":4,"n_kv_head":4},"reason":"128-dim heads, same total QKV parameters"},
+      {"id":"mha_16_heads","relative_to":"base","override":{"n_head":16,"n_kv_head":16},"reason":"32-dim heads; more rotary pairs across heads, same total QKV parameters"},
+      {"id":"gqa_fixed_ffn","relative_to":"base","override":{"n_kv_head":2},"reason":"isolate KV grouping without balancing parameter count"},
+      {"id":"gqa_matched_parameters","relative_to":"base","override":{"n_kv_head":2,"mlp_hidden":1792},"reason":"replace reduced KV parameters with FFN width; matched total parameter budget, explicitly changes FFN"},
+      {"id":"mqa_fixed_ffn","relative_to":"base","override":{"n_kv_head":1},"reason":"extreme KV sharing; report changed parameter count"},
+      {"id":"mqa_matched_parameters","relative_to":"base","override":{"n_kv_head":1,"mlp_hidden":1835},"reason":"approximately matched total parameters, FFN adjustment"},
+      {"id":"qk_norm","relative_to":"base","override":{"qk_norm":true},"reason":"test normalization geometry sensitivity"},
+      {"id":"learned_rope","relative_to":"base","override":{"rope_mode":"learned_log_frequency"},"reason":"isolated learned rotation family"},
+      {"id":"qk_norm_learned_rope","relative_to":"base","override":{"qk_norm":true,"rope_mode":"learned_log_frequency"},"reason":"2x2 norm x learned-RoPE interaction"},
+      {"id":"moe_active_matched","relative_to":"base","override":{"moe_experts":4},"reason":"top-1 router, approximately matched active FFN compute; more total parameters"},
+      {"id":"moe_total_matched","relative_to":"base","override":{"moe_experts":4,"mlp_hidden":384},"reason":"roughly matched total FFN parameters; lower active FFN compute"}
+    ],
+    "selection_order": ["mha_control","gqa_fixed_ffn","qk_norm","learned_rope","qk_norm_learned_rope","moe_active_matched","moe_total_matched","mha_4_heads","mha_16_heads","gqa_matched_parameters","mqa_fixed_ffn","mqa_matched_parameters"],
+    "screen_optimizer_subset": ["muon","orbit_qk","orbit_all"],
+    "confirm_optimizer_subset": ["adamw","muon","muont","orbit_qk","orbit_all"],
+    "note": "The existing ResearchLM exposes these configuration keys, but this design file is not connected to GPU dispatch. MuonT requires separate native ResearchLM routing and per-expert activation aggregation before execution."
+  },
+  "extension_designs": [
+    {"id":"scale_horizon","factors":["width/depth parameter scales ~50M, ~125M, ~350M, then pretrained 1.7B as separate stratum","update horizons 0.1x/0.5x/1x/2x predeclared","global batch token sizes varied at fixed tokens"],"controls":"Equal token budgets, LR retuning, separate fixed time budgets; never infer long-horizon ranking from brief Qwen pilot."},
+    {"id":"ffn_gate","factors":["SwiGLU","GELU two-matrix MLP","parameter-matched and FLOP-matched comparisons"],"controls":"Implement role contract; plain MLP remains spectral/aux where no functional role exists; track role-coverage fractions."},
+    {"id":"gated_attention","factors":["ungated SDPA","headwise sigmoid after SDPA","head-shared gate"],"controls":"Use same width/head count, near-matched parameters, audit new gate route separately; predefine both supported-roles-only and future gate-aware ORBIT variants."},
+    {"id":"hybrid_token_mixer","factors":["100% attention","50% attention / 50% selective SSM","25% attention / 75% SSM","0% attention"],"controls":"Match total parameters and sweep active FLOPs; report ORBIT role coverage. Non-attention roles use declared Muon/Adam fallback; do not claim ORBIT specializes SSM unless implemented and tested."},
+    {"id":"output_head","factors":["tied token embedding/readout","untied dense output head"],"controls":"Keep vocabulary/tokenizer fixed; compare parameter-matched alternate width and same-width controls; declare shared head optimizer routing across baselines. Do not mix task classification or multi-task losses into LM NLL."},
+    {"id":"family_ablation","factors":["Muon (none)","QK only","QK+VO","QK+VO+SwiGLU","all","all-minus-QK","all-minus-VO","all-minus-SwiGLU","all-minus-embedding","all-minus-learned-RoPE","all-minus-router"],"controls":"Use same optimizer LR initially for mechanistic ablation, plus separate equal retuning for performance comparison. Family inactive on architectures without that role; label structural N/A."},
+    {"id":"context_geometry","factors":["context 256/512/1024/2048","orthogonal changes to query head count and KV-sharing ratio","predeclared functional_power / condition-cap sensitivity"],"controls":"Equal training tokens, separately match update counts if needed, report attention FLOPs and sequence sampling; no interpolation of missing thresholds."}
+  ],
+  "additional_baselines": [
+    {"method":"MALT/MALTER","arxiv":"2608.05088","priority":1,"why":"lightweight diagonal curvature-aware Muon and norm-grafting; closest low-overhead geometry competitor"},
+    {"method":"AdamT","arxiv":"2612.47176","priority":2,"why":"Toner geometry with adaptive Adam-style rule; separate orthogonalization from input geometry"},
+    {"method":"AdaMuon","arxiv":"2507.11005","priority":3,"why":"element-wise adaptivity after orthogonalization"},
+    {"method":"SOAP","arxiv":"2409.11321","priority":4,"why":"rotated-basis curvature baseline; profile on lower scales first"},
+    {"method":"FISMO","arxiv":"2601.21750","priority":5,"why":"Fisher-structured momentum orthogonalization; direct geometry comparator; verify public implementation and budget before inclusion"}
+  ],
+  "metrics": ["heldout NLL nats/token","paired NLL delta","interaction delta vs control","tokens to prespecified shared NLL (only if reached; no extrapolation)","tokens/sec","end-to-end wall time","optimizer wall time including hooks separately","peak allocated and reserved VRAM","total parameters","active parameters/token","measured FLOPs/token","functional parameter coverage by family","QK condition distribution","common input eigenvalue spectra/effective rank","per-family update/parameter norm","router load imbalance / entropy / inactive experts","nonfinite failures","throughput-adjusted quality","OOM/timeout counts"],
+  "figures": ["architecture × optimizer paired-delta heatmap with sample counts and missing masks","interaction forest plot with individual seed effects and range","head-count / GQA-sharing response plot","family contribution heatmap with structural N/A","role coverage vs paired improvement scatter with architecture labels","token vs wall-time performance curves at matched budgets","router load/effective rank and heldout NLL panels"]
+}

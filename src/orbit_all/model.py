@@ -319,7 +319,7 @@ class SparseMoE(nn.Module):
                 continue
             expert_out = expert(flat_x.index_select(0, indices))
             weighted = expert_out * flat_weight.index_select(0, indices)
-            out.index_copy_(0, indices, weighted)
+            out.index_copy_(0, indices, weighted.to(out.dtype))
         return out.view_as(x)
 
 
